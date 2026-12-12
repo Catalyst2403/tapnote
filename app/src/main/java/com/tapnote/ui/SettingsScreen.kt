@@ -44,6 +44,7 @@ import com.tapnote.settings.Provider
 import com.tapnote.settings.SecretStore
 import com.tapnote.settings.Settings
 import com.tapnote.settings.PhoneMic
+import com.tapnote.settings.Vibration
 import com.tapnote.settings.WatchRate
 import com.tapnote.trigger.VoiceTriggerActivity
 import kotlinx.coroutines.launch
@@ -59,6 +60,7 @@ fun SettingsScreen(onBack: () -> Unit) {
     var provider by remember { mutableStateOf(s.provider) }
     var source by remember { mutableStateOf(s.defaultSource) }
     var phoneMic by remember { mutableStateOf(s.phoneMic) }
+    var vibration by remember { mutableStateOf(s.vibration) }
     var autoStop by remember { mutableStateOf(s.autoStopSilenceMin > 0) }
     var rate by remember { mutableStateOf(s.watchRate) }
     var voiceRec by remember { mutableStateOf(s.watchUseVoiceRecognition) }
@@ -120,6 +122,11 @@ fun SettingsScreen(onBack: () -> Unit) {
             SectionTitle("Microphone")
             RadioGroup(listOf(MicSource.WATCH to "Watch mic (Bluetooth)", MicSource.PHONE to "Phone mic"), source) {
                 source = it; s.defaultSource = it
+            }
+            Text("Vibration on start/stop", Modifier.padding(top = 8.dp))
+            RadioGroup(listOf(Vibration.LIGHT to "Light", Vibration.STRONG to "Strong", Vibration.OFF to "Off"), vibration) {
+                vibration = it; s.vibration = it
+                com.tapnote.recorder.Haptics.pulse(ctx, 1) // let the user feel the choice
             }
             Text("Phone mic type", Modifier.padding(top = 8.dp))
             RadioGroup(

@@ -102,6 +102,18 @@ object Notifs {
     fun cancelStatus(ctx: Context, recordingId: Long) =
         ctx.getSystemService(NotificationManager::class.java).cancel(statusId(recordingId))
 
+    /** After a phone restart Android won't let TapNote open the mic on its own: one tap re-arms it. */
+    fun rearm(ctx: Context) {
+        val n = Notification.Builder(ctx, CH_STATUS)
+            .setSmallIcon(R.drawable.ic_stat_tapnote)
+            .setContentTitle("Tap to turn TapNote on")
+            .setContentText("The phone restarted. Open TapNote once so the volume and watch buttons work again.")
+            .setContentIntent(openApp(ctx))
+            .setAutoCancel(true)
+            .build()
+        runCatching { ctx.getSystemService(NotificationManager::class.java).notify(3, n) }
+    }
+
     fun error(ctx: Context, text: String) {
         val n = Notification.Builder(ctx, CH_STATUS)
             .setSmallIcon(R.drawable.ic_stat_tapnote)

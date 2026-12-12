@@ -33,6 +33,9 @@ interface RecordingDao {
     @Query("UPDATE recordings SET status = 'DONE', transcript = :transcript, error = NULL WHERE id = :id")
     suspend fun setTranscript(id: Long, transcript: String)
 
+    @Query("UPDATE recordings SET title = :title, summary = :summary, todos = :todos WHERE id = :id")
+    suspend fun setNotes(id: Long, title: String?, summary: String?, todos: String?)
+
     @Query("DELETE FROM recordings WHERE id = :id")
     suspend fun delete(id: Long)
 

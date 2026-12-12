@@ -7,6 +7,16 @@ enum class Provider { MUSE, WHISPER }
 enum class WatchRate { AUTO, HZ16000, HZ8000 }
 /** Android audio source used for the phone mic: speech-tuned, multi-mic camcorder, or unprocessed. */
 enum class PhoneMic { VOICE, CAMCORDER, RAW }
+/**
+ * Language Whisper should expect. Fixing it stops made-up foreign text on silence.
+ * Hinglish is sent as English with a Roman-script Hinglish prompt, so it stays in Roman letters.
+ */
+enum class TranscriptLanguage(val code: String?, val prompt: String?) {
+    ENGLISH("en", null),
+    HINGLISH("en", "Haan yaar, kal meeting hai na? Okay, main 5 baje call karunga. Theek hai, bye."),
+    HINDI("hi", null),
+    AUTO(null, null),
+}
 /** Strength of the start/stop buzz. */
 enum class Vibration { LIGHT, STRONG, OFF }
 
@@ -25,6 +35,15 @@ class Settings(ctx: Context) {
     var defaultSource: MicSource
         get() = enumOr(p.getString("defaultSource", null), MicSource.WATCH)
         set(v) = p.edit().putString("defaultSource", v.name).apply()
+
+    var language: TranscriptLanguage
+        get() = enumOr(p.getString("language", null), TranscriptLanguage.ENGLISH)
+        set(v) = p.edit().putString("language", v.name).apply()
+
+    /** After each transcript, write a title, summary and to-dos with the same API key. */
+    var summaryEnabled: Boolean
+        get() = p.getBoolean("summaryEnabled", true)
+        set(v) = p.edit().putBoolean("summaryEnabled", v).apply()
 
     var vibration: Vibration
         get() = enumOr(p.getString("vibration", null), Vibration.LIGHT)

@@ -17,6 +17,7 @@ class TapNoteApp : Application() {
         super.onCreate()
         Notifs.createChannels(this)
         EventLog.init(this)
+        com.tapnote.transcribe.segmentLog = { EventLog.add("WHISPER $it") }
         thread(name = "recover") { recoverInterrupted() }
     }
 

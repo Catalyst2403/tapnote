@@ -41,9 +41,12 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tapnote.audio.ChunkPlayer
 import com.tapnote.data.AppDatabase
+import com.tapnote.data.Recording
 import com.tapnote.data.RecordingStatus
 import com.tapnote.recorder.Notifs
+import com.tapnote.transcribe.Summarizer
 import com.tapnote.transcribe.TranscriptionQueue
+import com.tapnote.transcribe.summarize
 import kotlinx.coroutines.launch
 import java.io.File
 
@@ -58,6 +61,7 @@ fun DetailScreen(id: Long, onBack: () -> Unit) {
     var playing by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     var copied by remember { mutableStateOf(false) }
+    var summarizing by remember { mutableStateOf(false) }
 
     DisposableEffect(Unit) { onDispose { ChunkPlayer.stop() } }
 
@@ -90,15 +94,27 @@ fun DetailScreen(id: Long, onBack: () -> Unit) {
                         ChunkPlayer.playAll(files) { playing = false }
                     }
                 }) { Text(if (playing) "Stop" else "Play") }
-                val text = r.transcript
+                val text = r.transcript?.let { notesText(r) }
                 OutlinedButton(enabled = text != null, onClick = {
                     clipboard.setText(AnnotatedString(text.orEmpty()))
                     copied = true
                 }) { Text(if (copied) "Copied" else "Copy") }
                 OutlinedButton(enabled = text != null, onClick = {
                     val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
-                    ctx.startActivity(Intent.createChooser(send, "Share transcript"))
+                    ctx.startActivity(Intent.createChooser(send, "Share notes"))
                 }) { Text("Share") }
+                if (r.status == RecordingStatus.DONE && r.summary == null && Summarizer.worthSummarizing(r.transcript)) {
+                    OutlinedButton(enabled = !summarizing, onClick = {
+                        summarizing = true
+                        scope.launch {
+                            val notes = summarize(ctx, id, r.transcript.orEmpty())
+                            summarizing = false
+                            if (notes == null) android.widget.Toast.makeText(
+                                ctx, "Couldn't write the summary. Check the API key and internet.", android.widget.Toast.LENGTH_LONG,
+                            ).show()
+                        }
+                    }) { Text(if (summarizing) "Summarizing…" else "Summarize") }
+                }
                 OutlinedButton(enabled = r.status != RecordingStatus.RECORDING, onClick = {
                     scope.launch { shareAudio(ctx, dao.chunks(id).map { File(it.filePath) }) }
                 }) { Text("Share audio") }
@@ -115,7 +131,7 @@ fun DetailScreen(id: Long, onBack: () -> Unit) {
                 if (r.status == RecordingStatus.FAILED || r.status == RecordingStatus.DONE) {
                     OutlinedButton(onClick = {
                         scope.launch {
-                            if (r.status == RecordingStatus.DONE) dao.resetChunks(id)
+                            if (r.status == RecordingStatus.DONE) { dao.resetChunks(id); dao.setNotes(id, null, null, null) }
                             dao.setStatus(id, RecordingStatus.QUEUED, null)
                             TranscriptionQueue.enqueue(ctx, id)
                         }
@@ -125,7 +141,19 @@ fun DetailScreen(id: Long, onBack: () -> Unit) {
             Spacer(Modifier.size(16.dp))
             when (r.status) {
                 RecordingStatus.DONE -> SelectionContainer {
-                    Text(r.transcript.orEmpty(), style = MaterialTheme.typography.bodyLarge)
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        r.title?.let { Text(it, style = MaterialTheme.typography.headlineSmall) }
+                        r.summary?.let { s ->
+                            NotesHeading("Summary")
+                            s.lines().filter { it.isNotBlank() }.forEach { Text("•  $it", style = MaterialTheme.typography.bodyLarge) }
+                        }
+                        r.todos?.let { t ->
+                            NotesHeading("To-dos")
+                            t.lines().filter { it.isNotBlank() }.forEach { Text("☐  $it", style = MaterialTheme.typography.bodyLarge) }
+                        }
+                        if (r.summary != null || r.todos != null) NotesHeading("Transcript")
+                        Text(r.transcript.orEmpty(), style = MaterialTheme.typography.bodyLarge)
+                    }
                 }
                 RecordingStatus.FAILED -> Text(r.error ?: "Transcription failed", color = MaterialTheme.colorScheme.error)
                 RecordingStatus.SAVED -> Text(
@@ -161,6 +189,21 @@ fun DetailScreen(id: Long, onBack: () -> Unit) {
             dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },
         )
     }
+}
+
+@Composable
+private fun NotesHeading(text: String) {
+    Text(text, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.padding(top = 12.dp))
+}
+
+/** Title, summary, to-dos and transcript as plain text, for copying and sharing. */
+private fun notesText(r: Recording): String = buildString {
+    r.title?.let { appendLine(it); appendLine() }
+    r.summary?.let { s -> appendLine("Summary"); s.lines().filter { it.isNotBlank() }.forEach { appendLine("• $it") }; appendLine() }
+    r.todos?.let { t -> appendLine("To-dos"); t.lines().filter { it.isNotBlank() }.forEach { appendLine("☐ $it") }; appendLine() }
+    if (r.summary != null || r.todos != null) appendLine("Transcript")
+    append(r.transcript.orEmpty())
 }
 
 /** Shares the recording's WAV files (one per 5-minute part) through any app. */

@@ -191,6 +191,8 @@ private fun RecordingRow(r: Recording, onClick: () -> Unit, onRetry: () -> Unit)
             )
             val line = when {
                 r.status == RecordingStatus.FAILED -> r.error ?: "Transcription failed"
+                r.title != null -> r.title + (r.todos?.lines()?.count { it.isNotBlank() }?.takeIf { it > 0 }
+                    ?.let { " · $it to-do" + if (it == 1) "" else "s" } ?: "")
                 r.transcript != null -> r.transcript.lineSequence().firstOrNull { it.isNotBlank() } ?: ""
                 else -> null
             }

@@ -2,6 +2,9 @@ package com.tapnote.transcribe
 
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.MediaType.Companion.toMediaType
@@ -66,11 +69,16 @@ class MuseProvider(
     override fun parse(body: String) = parseText(name, body)
 }
 
-/** Any OpenAI-compatible Whisper endpoint (OpenAI, Groq). Multipart upload. */
+/**
+ * Any OpenAI-compatible Whisper endpoint (OpenAI, Groq). Multipart upload.
+ * [language] (ISO code) stops Whisper guessing a language on silence; [prompt] steers spelling and script.
+ */
 class WhisperProvider(
     private val apiKey: String,
     private val baseUrl: String = "https://api.groq.com/openai",
     private val model: String = "whisper-large-v3-turbo",
+    private val language: String? = null,
+    private val prompt: String? = null,
 ) : TranscriptionProvider {
     override val name = "Whisper"
 
@@ -78,7 +86,10 @@ class WhisperProvider(
         val body = MultipartBody.Builder()
             .setType(MultipartBody.FORM)
             .addFormDataPart("model", model)
-            .addFormDataPart("response_format", "json")
+            .addFormDataPart("response_format", "verbose_json")
+            .addFormDataPart("temperature", "0")
+            .apply { language?.let { addFormDataPart("language", it) } }
+            .apply { prompt?.let { addFormDataPart("prompt", it) } }
             .addFormDataPart("file", "audio.wav", wav.toRequestBody("audio/wav".toMediaType()))
             .build()
         return Request.Builder()
@@ -88,7 +99,65 @@ class WhisperProvider(
             .build()
     }
 
-    override fun parse(body: String) = parseText(name, body)
+    override fun parse(body: String) = parseWhisper(name, body)
+}
+
+/** Optional sink for segment confidence numbers (never the text or the key), for diagnostics. */
+var segmentLog: ((String) -> Unit)? = null
+
+/** Uses Whisper's per-segment confidence to drop text it invented, falling back to plain "text". */
+internal fun parseWhisper(provider: String, body: String): String {
+    val obj = runCatching { Json.parseToJsonElement(body).jsonObject }.getOrNull()
+        ?: throw TranscriptionException("$provider: unexpected response", retryable = false)
+    val segments = obj["segments"] as? JsonArray ?: return parseText(provider, body)
+    return segments.mapNotNull { el ->
+        val s = el as? JsonObject ?: return@mapNotNull null
+        val text = s["text"]?.jsonPrimitive?.content?.trim().orEmpty()
+        fun num(k: String) = s[k]?.jsonPrimitive?.doubleOrNull
+        val keep = Hallucinations.keep(text, num("no_speech_prob"), num("avg_logprob"), num("compression_ratio"))
+        segmentLog?.invoke("seg ${if (keep) "kept" else "dropped"} words=${text.split(' ').size} " +
+            "nospeech=${num("no_speech_prob")} logprob=${num("avg_logprob")} cr=${num("compression_ratio")}")
+        text.takeIf { keep }
+    }.joinToString(" ").trim()
+}
+
+/** Rules for spotting Whisper's made-up segments (silence, music, background noise). */
+object Hallucinations {
+    // Phrases Whisper learned from video subtitles; real conversations almost never contain them alone.
+    private val alwaysJunk = listOf(
+        "thanks for watching", "thank you for watching", "please subscribe", "like and subscribe",
+        "subtitles by", "amara.org", "ご視聴ありがとうございました", "продолжение следует", "субтитры",
+    )
+    // Real words that Whisper also invents on near-silence: dropped only when Whisper itself is unsure.
+    private val junkIfUnsure = setOf("you", "thank you", "thanks", "bye", "okay", "so", "hmm", "uh")
+    private val filler = junkIfUnsure + setOf(
+        "thank you very much", "thank you so much", "thanks a lot", "bye bye", "oh", "um", "ah", "what", "hello", "",
+        "gracias", "спасибо", "ありがとうございました", "ありがとう", "merci", "danke",
+    )
+
+    /** Only words Whisper produces from a cough or a click ("Thank you.", "Bye."), nothing else. */
+    fun isFiller(text: String): Boolean {
+        val parts = text.lowercase().split(Regex("[.!?,;…。、]+")).map { it.trim() }
+        return text.isBlank() || parts.all { it in filler }
+    }
+
+    /**
+     * Groq always reports no_speech_prob = 0, so Whisper's own confidence can't catch these:
+     * a part with only a few seconds of sound that comes back as nothing but filler is treated as silence.
+     */
+    fun isNoise(text: String, speechMs: Long) = speechMs < 5000 && isFiller(text)
+
+    fun keep(text: String, noSpeechProb: Double?, avgLogprob: Double?, compressionRatio: Double?): Boolean {
+        if (text.isBlank()) return false
+        val plain = text.lowercase().trim().trimEnd('.', '!', '?', ',', '…').trim()
+        if (alwaysJunk.any { plain.contains(it) }) return false
+        val noSpeech = noSpeechProb ?: 0.0
+        val logprob = avgLogprob ?: 0.0
+        if (noSpeech > 0.6 && logprob < -1.0) return false
+        if ((compressionRatio ?: 0.0) > 2.4) return false // the same phrase looping
+        if (plain in junkIfUnsure && (noSpeech > 0.3 || logprob < -0.7)) return false
+        return true
+    }
 }
 
 object Http {

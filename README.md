@@ -27,6 +27,20 @@ on the phone mic instead.
 Whisper via Groq (`whisper-large-v3-turbo`) or OpenAI, or Meta Muse via OpenRouter.
 Add a key in Settings; keys are stored encrypted with the Android Keystore and never logged.
 
+## Clean transcripts
+Whisper invents text (often in another language) when it hears silence. TapNote stops that by:
+- **Setting your language** (Settings → Language you speak: English, Hinglish, Hindi or Auto).
+- **Checking for speech first:** parts with no speech aren't sent, and silences longer than 3 s are
+  shortened to 1 s. Short pauses are left alone, so quiet speech isn't cut out.
+- **Dropping made-up lines:** subtitle phrases ("Thanks for watching"), looping text, and filler
+  such as "Thank you." when the part had only a moment of sound.
+
+## Summary and to-dos
+After each transcript, TapNote writes a short title, key points and a to-do list using the same
+API key (Groq: `openai/gpt-oss-120b`, with fallbacks if a model is retired). The list shows the title
+and the number of to-dos, and the notification shows the first point. Recordings under 12 words
+are left as they are. Turn it off in Settings → Summary and to-dos.
+
 ## Build
 Requires JDK 17 and the Android SDK (compileSdk 35, minSdk 31).
 

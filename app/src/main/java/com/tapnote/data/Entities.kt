@@ -24,6 +24,10 @@ data class Recording(
     val error: String? = null,
     /** Human-readable remark, e.g. "Watch mic unavailable, recorded on phone mic". */
     val note: String? = null,
+    /** AI notes, written after the transcript: a short title, key points and to-dos (one per line). */
+    val title: String? = null,
+    val summary: String? = null,
+    val todos: String? = null,
 )
 
 @Entity(

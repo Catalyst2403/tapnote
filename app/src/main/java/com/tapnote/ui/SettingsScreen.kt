@@ -44,6 +44,7 @@ import com.tapnote.settings.Provider
 import com.tapnote.settings.SecretStore
 import com.tapnote.settings.Settings
 import com.tapnote.settings.PhoneMic
+import com.tapnote.settings.TranscriptLanguage
 import com.tapnote.settings.Vibration
 import com.tapnote.settings.WatchRate
 import com.tapnote.trigger.VoiceTriggerActivity
@@ -61,6 +62,8 @@ fun SettingsScreen(onBack: () -> Unit) {
     var source by remember { mutableStateOf(s.defaultSource) }
     var phoneMic by remember { mutableStateOf(s.phoneMic) }
     var vibration by remember { mutableStateOf(s.vibration) }
+    var language by remember { mutableStateOf(s.language) }
+    var summaryOn by remember { mutableStateOf(s.summaryEnabled) }
     var autoStop by remember { mutableStateOf(s.autoStopSilenceMin > 0) }
     var rate by remember { mutableStateOf(s.watchRate) }
     var voiceRec by remember { mutableStateOf(s.watchUseVoiceRecognition) }
@@ -97,6 +100,19 @@ fun SettingsScreen(onBack: () -> Unit) {
                 provider,
             ) { provider = it; s.provider = it }
             Hint("The other provider is used as a fallback if it also has a key.")
+            Text("Language you speak", Modifier.padding(top = 8.dp))
+            RadioGroup(
+                listOf(
+                    TranscriptLanguage.ENGLISH to "English",
+                    TranscriptLanguage.HINGLISH to "Hinglish (Hindi + English, Roman letters)",
+                    TranscriptLanguage.HINDI to "Hindi (Devanagari)",
+                    TranscriptLanguage.AUTO to "Auto-detect (can guess wrong on quiet audio)",
+                ),
+                language,
+            ) { language = it; s.language = it }
+            SwitchRow("Summary and to-dos", "After each transcript, write a title, key points and a to-do list with the same API key.", summaryOn) {
+                summaryOn = it; s.summaryEnabled = it
+            }
 
             SectionTitle("OpenRouter (Muse)")
             Hint("Get a key at openrouter.ai/keys. About $0.18 per hour of audio.")

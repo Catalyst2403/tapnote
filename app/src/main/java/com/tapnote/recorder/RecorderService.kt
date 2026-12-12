@@ -26,6 +26,7 @@ import android.view.KeyEvent
 import com.tapnote.audio.AudioRouter
 import com.tapnote.call.CallBridge
 import com.tapnote.audio.ChunkWriter
+import com.tapnote.audio.SilenceDetector
 import com.tapnote.data.AppDatabase
 import com.tapnote.data.Chunk
 import com.tapnote.data.ChunkStatus
@@ -273,6 +274,8 @@ class RecorderService : Service() {
         var checkedSamples = 0
         var watchPeak = 0
         var switchNote = "Watch disconnected, continued on phone mic"
+        val silenceMin = settings.autoStopSilenceMin
+        var silence = if (silenceMin > 0) SilenceDetector(o.sampleRate, silenceMin * 60_000L) else null
         try {
             while (!stopRequested) {
                 if (switchToPhone && o.source == MicSource.WATCH) {
@@ -294,6 +297,13 @@ class RecorderService : Service() {
                 if (n > 0) {
                     writer.write(buf, n)
                     errors = 0
+                    // Phone mic only: a forgotten recording ends itself after long silence.
+                    if (o.source == MicSource.PHONE && silence?.feed(buf, n) == true) {
+                        EventLog.add("STOP: no speech for $silenceMin min (auto-stop)")
+                        silence = null
+                        runBlocking { dao.get(id)?.let { dao.update(it.copy(note = "Stopped automatically after $silenceMin min of silence")) } }
+                        break
+                    }
                     // Answered-call mode is known to carry the watch mic, and the Halo mutes itself
                     // when nobody talks, so silence there is normal: only check the other modes.
                     if (o.source == MicSource.WATCH && !settings.watchCallMode && checkedSamples < o.sampleRate * SILENCE_CHECK_S) {
@@ -506,10 +516,14 @@ class RecorderService : Service() {
     }
     private var volPresses = 0
     private var volDirection = 0
+    private var volMixed = false
     private val volFlush = Runnable {
         val n = volPresses
+        val mixed = volMixed
         volPresses = 0
-        if (n == 2) {
+        volMixed = false
+        // Only two presses of the same key count, which keeps pocket bumps from triggering.
+        if (n == 2 && !mixed) {
             toggle(TriggerSource.VOLUME, "volume double-press")
         } else {
             // Not a double press: behave like a normal volume key.
@@ -567,6 +581,7 @@ class RecorderService : Service() {
 
     /** Counts presses in a burst; the burst ends after a short pause. A held key repeats, so it never counts as 2. */
     private fun onVolumePress(direction: Int) {
+        if (volPresses > 0 && direction != volDirection) volMixed = true
         volPresses++
         volDirection = direction
         main.removeCallbacks(volFlush)

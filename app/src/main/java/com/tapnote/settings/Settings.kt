@@ -5,6 +5,8 @@ import com.tapnote.data.MicSource
 
 enum class Provider { MUSE, WHISPER }
 enum class WatchRate { AUTO, HZ16000, HZ8000 }
+/** Android audio source used for the phone mic: speech-tuned, multi-mic camcorder, or unprocessed. */
+enum class PhoneMic { VOICE, CAMCORDER, RAW }
 
 /** Plain (non-secret) preferences. API keys live in [SecretStore]. */
 class Settings(ctx: Context) {
@@ -21,6 +23,15 @@ class Settings(ctx: Context) {
     var defaultSource: MicSource
         get() = enumOr(p.getString("defaultSource", null), MicSource.WATCH)
         set(v) = p.edit().putString("defaultSource", v.name).apply()
+
+    var phoneMic: PhoneMic
+        get() = enumOr(p.getString("phoneMic", null), PhoneMic.VOICE)
+        set(v) = p.edit().putString("phoneMic", v.name).apply()
+
+    /** Phone-mic recordings end by themselves after this long without speech; 0 = never. */
+    var autoStopSilenceMin: Int
+        get() = p.getInt("autoStopSilenceMin", 5)
+        set(v) = p.edit().putInt("autoStopSilenceMin", v).apply()
 
     var watchRate: WatchRate
         get() = enumOr(p.getString("watchRate", null), WatchRate.AUTO)

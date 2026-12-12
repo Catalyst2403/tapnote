@@ -11,9 +11,9 @@ import java.io.File
 class MicTester(private val ctx: Context) {
     class Result(val file: File, val source: MicSource, val sampleRate: Int, val fellBack: Boolean, val peak: Int)
 
-    suspend fun record(source: MicSource, rate: Int?, seconds: Int, label: String): Result? = withContext(Dispatchers.IO) {
+    suspend fun record(source: MicSource, rate: Int?, seconds: Int, label: String, phoneMic: com.tapnote.settings.PhoneMic? = null): Result? = withContext(Dispatchers.IO) {
         val router = AudioRouter(ctx)
-        val opened = router.open(source, rate, allowFallback = false) ?: return@withContext null
+        val opened = router.open(source, rate, allowFallback = false, phoneMic = phoneMic) ?: return@withContext null
         val file = File(ctx.cacheDir, "mictest_$label.wav")
         val total = opened.sampleRate * seconds
         val all = ShortArray(total)

@@ -43,6 +43,7 @@ import com.tapnote.recorder.RecorderService
 import com.tapnote.settings.Provider
 import com.tapnote.settings.SecretStore
 import com.tapnote.settings.Settings
+import com.tapnote.settings.PhoneMic
 import com.tapnote.settings.WatchRate
 import com.tapnote.trigger.VoiceTriggerActivity
 import kotlinx.coroutines.launch
@@ -57,6 +58,8 @@ fun SettingsScreen(onBack: () -> Unit) {
 
     var provider by remember { mutableStateOf(s.provider) }
     var source by remember { mutableStateOf(s.defaultSource) }
+    var phoneMic by remember { mutableStateOf(s.phoneMic) }
+    var autoStop by remember { mutableStateOf(s.autoStopSilenceMin > 0) }
     var rate by remember { mutableStateOf(s.watchRate) }
     var voiceRec by remember { mutableStateOf(s.watchUseVoiceRecognition) }
     var callMode by remember { mutableStateOf(s.watchCallMode) }
@@ -117,6 +120,14 @@ fun SettingsScreen(onBack: () -> Unit) {
             SectionTitle("Microphone")
             RadioGroup(listOf(MicSource.WATCH to "Watch mic (Bluetooth)", MicSource.PHONE to "Phone mic"), source) {
                 source = it; s.defaultSource = it
+            }
+            Text("Phone mic type", Modifier.padding(top = 8.dp))
+            RadioGroup(
+                listOf(PhoneMic.VOICE to "Voice (tuned for speech)", PhoneMic.CAMCORDER to "Camcorder (all mics, wider pickup)", PhoneMic.RAW to "Unprocessed (no filtering)"),
+                phoneMic,
+            ) { phoneMic = it; s.phoneMic = it }
+            SwitchRow("Auto-stop phone recordings", "Ends a phone-mic recording after 5 minutes without speech, in case you forget to stop. It's still saved and transcribed.", autoStop) {
+                autoStop = it; s.autoStopSilenceMin = if (it) 5 else 0
             }
             Text("Watch sample rate", Modifier.padding(top = 8.dp))
             RadioGroup(

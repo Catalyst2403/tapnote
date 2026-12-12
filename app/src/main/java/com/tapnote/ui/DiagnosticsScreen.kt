@@ -42,7 +42,8 @@ import com.tapnote.recorder.RecorderService
 import com.tapnote.trigger.EventLog
 import kotlinx.coroutines.launch
 
-private data class MicCase(val key: String, val label: String, val source: MicSource, val rate: Int)
+private data class MicCase(val key: String, val label: String, val source: MicSource, val rate: Int,
+                           val phoneMic: com.tapnote.settings.PhoneMic? = null)
 
 /** Plain-language result of a mic test. Peak is out of 32767; below 200 is silence. */
 private fun verdict(source: MicSource, r: MicTester.Result?): String = when {
@@ -57,7 +58,9 @@ private fun verdict(source: MicSource, r: MicTester.Result?): String = when {
 private val CASES = listOf(
     MicCase("w16", "Watch 16 kHz", MicSource.WATCH, 16000),
     MicCase("w8", "Watch 8 kHz", MicSource.WATCH, 8000),
-    MicCase("p16", "Phone 16 kHz", MicSource.PHONE, 16000),
+    MicCase("p16", "Phone: voice", MicSource.PHONE, 16000, com.tapnote.settings.PhoneMic.VOICE),
+    MicCase("pcam", "Phone: camcorder (all mics)", MicSource.PHONE, 16000, com.tapnote.settings.PhoneMic.CAMCORDER),
+    MicCase("praw", "Phone: unprocessed", MicSource.PHONE, 16000, com.tapnote.settings.PhoneMic.RAW),
 )
 
 /** Spike 1 (mic capture per source/rate) and Spike 2 (trigger event log). */
@@ -89,7 +92,7 @@ fun DiagnosticsScreen(onBack: () -> Unit) {
                             busy = true
                             status = "Recording ${c.label} for 10 s… talk now"
                             scope.launch {
-                                val res = MicTester(ctx).record(c.source, c.rate, 10, c.key)
+                                val res = MicTester(ctx).record(c.source, c.rate, 10, c.key, c.phoneMic)
                                 results[c.key] = res
                                 status = "${c.label}: " + verdict(c.source, res)
                                 EventLog.add("MICTEST ${c.label}: " + (res?.let { "ok rate=${it.sampleRate} peak=${it.peak}" } ?: "failed"))

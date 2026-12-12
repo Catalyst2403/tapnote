@@ -17,6 +17,7 @@ import android.media.AudioRecord
 import android.media.MediaRecorder
 import com.tapnote.call.CallBridge
 import com.tapnote.data.MicSource
+import com.tapnote.settings.PhoneMic
 import com.tapnote.settings.Settings
 import com.tapnote.settings.WatchRate
 import com.tapnote.trigger.EventLog
@@ -247,7 +248,7 @@ class AudioRouter(ctx: Context) {
      * Opens the requested mic. Watch: tries the configured rates (16 kHz then 8 kHz on Auto);
      * if the watch can't be opened (up to ~18 s on the Halo), falls back to the phone mic (FR-8).
      */
-    suspend fun open(want: MicSource, forcedRate: Int? = null, allowFallback: Boolean = true): Opened? {
+    suspend fun open(want: MicSource, forcedRate: Int? = null, allowFallback: Boolean = true, phoneMic: PhoneMic? = null): Opened? {
         if (want == MicSource.WATCH) {
             if (routeToWatch()) {
                 val rates = forcedRate?.let { listOf(it) } ?: when (settings.watchRate) {
@@ -277,9 +278,11 @@ class AudioRouter(ctx: Context) {
             }
             if (!allowFallback) return null
         }
-        val rec = build(MediaRecorder.AudioSource.VOICE_RECOGNITION, 16000, phoneInput()) ?: return null
+        val kind = phoneMic ?: settings.phoneMic
+        val src = phoneSource(kind)
+        val rec = build(src, 16000, phoneInput()) ?: build(MediaRecorder.AudioSource.MIC, 16000, phoneInput()) ?: return null
         if (!start(rec)) { rec.release(); return null }
-        EventLog.add("AUDIO recording phone mic @16000Hz")
+        EventLog.add("AUDIO recording phone mic @16000Hz ($kind, src=${rec.audioSource})")
         return Opened(rec, MicSource.PHONE, 16000, want == MicSource.WATCH, "phone")
     }
 
@@ -302,6 +305,14 @@ class AudioRouter(ctx: Context) {
             if (rec.state != AudioRecord.STATE_INITIALIZED) { rec.release(); null }
             else rec.also { if (preferred != null) it.setPreferredDevice(preferred) }
         }.getOrNull()
+    }
+
+    private fun phoneSource(kind: PhoneMic): Int = when (kind) {
+        PhoneMic.VOICE -> MediaRecorder.AudioSource.VOICE_RECOGNITION
+        PhoneMic.CAMCORDER -> MediaRecorder.AudioSource.CAMCORDER
+        PhoneMic.RAW ->
+            if (am.getProperty(AudioManager.PROPERTY_SUPPORT_AUDIO_SOURCE_UNPROCESSED) == "true")
+                MediaRecorder.AudioSource.UNPROCESSED else MediaRecorder.AudioSource.MIC
     }
 
     /**

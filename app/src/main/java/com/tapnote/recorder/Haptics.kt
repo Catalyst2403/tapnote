@@ -7,11 +7,11 @@ import android.os.VibrationAttributes
 import android.os.VibrationEffect
 import android.os.VibratorManager
 
-/** One buzz on start, two on stop. Alarm usage so it still fires with the screen off. */
+/** One long buzz on start, two short ones on stop, easy to tell apart in a pocket. Alarm usage so it still fires with the screen off. */
 object Haptics {
     fun pulse(ctx: Context, times: Int) {
         val v = ctx.getSystemService(VibratorManager::class.java)?.defaultVibrator ?: return
-        val timings = if (times <= 1) longArrayOf(0, 150) else longArrayOf(0, 120, 120, 120)
+        val timings = if (times <= 1) longArrayOf(0, 400) else longArrayOf(0, 90, 110, 90)
         val effect = VibrationEffect.createWaveform(timings, -1)
         if (Build.VERSION.SDK_INT >= 33) {
             v.vibrate(effect, VibrationAttributes.createForUsage(VibrationAttributes.USAGE_ALARM))

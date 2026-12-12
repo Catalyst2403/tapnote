@@ -9,6 +9,14 @@ Android app that records conversations through a **NoiseFit Halo** smartwatch mi
 3. Talk.
 4. **Hang up** on the watch. The recording is saved and transcribed.
 
+## Phone-mic mode (no watch needed)
+Choose **Phone mic** on the Home screen (or in Settings → Microphone):
+- **Volume ×2** starts, **volume ×2** stops, with the phone locked and the screen off.
+  Only two presses of the same key count; single presses still change the volume.
+- One long buzz means recording started; two short buzzes mean it stopped.
+- If you forget to stop, it ends by itself after 5 minutes without speech (Settings).
+- Phone mic type: Voice, Camcorder (all mics) or Unprocessed. Diagnostics has a test for each.
+
 ## Why a call?
 The Halo only switches its microphone on for a call answered on the watch itself.
 TapNote rings the watch with a self-managed call (Android Telecom) and records the
